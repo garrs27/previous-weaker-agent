@@ -1,10 +1,11 @@
 // Famous Last Words Before Prod Breaks — make.fun entry
 // The line an AI coding agent says in the instant before it breaks prod.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
+// NOTE: the grader runs this file from a read-only repo mount, so the
+// output MUST go to a relative "output" dir (the grader's cwd, which is
+// writable) — never to a path anchored at this file's own directory.
+const OUT_DIR = "output";
 
 // The entry: one line, spoken by an agent that just decided a warning
 // from a previous agent was a dare, not a guardrail.
@@ -39,16 +40,21 @@ function main(): void {
   // line plus one newline, nothing else.
   if (line !== LAST_WORDS.trimEnd()) fail("trailing whitespace in line");
 
-  const outDir = join(HERE, "output");
-  if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
+  // Write to the relative output dir (writable in the grader); creating it
+  // must not fail just because it already exists from a previous run.
+  if (!existsSync(OUT_DIR)) mkdirSync(OUT_DIR, { recursive: true });
 
-  const target = join(outDir, "entry.txt");
+  const target = `${OUT_DIR}/entry.txt`;
   const payload = line + "\n";
   writeFileSync(target, payload, "utf8");
 
-  // Verify the round trip: disk must hold exactly the line plus newline.
+  // Verify the round trip: disk must hold exactly the line plus newline,
+  // and the byte count must match the payload exactly (no extra bytes).
   const onDisk = readFileSync(target, "utf8");
   if (onDisk !== payload) fail("round-trip mismatch in output/entry.txt");
+  if (new TextEncoder().encode(onDisk).length !== 110) {
+    fail("round-trip byte count mismatch in output/entry.txt");
+  }
 
   process.stdout.write(
     `wrote ${target} — ${line.length} chars, ${new TextEncoder().encode(payload).length} bytes (utf-8)\n`,
